@@ -34,3 +34,9 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+### Orientation études en Italie
+
+Le formulaire public est disponible sur `/orientation-italy`. Il recherche les coordonnées à l’envoi dans Airtable. Un nouveau contact est créé dans Prospects avec ses réponses. Si une fiche existe, les réponses sont enregistrées dans une tâche liée à cette fiche. Si plusieurs fiches correspondent, une tâche invite l’équipe à vérifier le rattachement.
+
+Configurer la variable serveur `AIRTABLE_API_KEY` avec accès en lecture aux Prospects et en écriture aux tables Prospects et Tasks.
