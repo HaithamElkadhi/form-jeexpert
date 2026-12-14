@@ -17,7 +17,8 @@ const steps = [
   ["Langues", "Votre profil linguistique", "Indiquez les langues que vous parlez et vos certificats si vous en avez."],
 ];
 
-type Result = { error?: string; step?: number };
+type Result = { error?: string; step?: number; updated?: boolean };
+type Lookup = { found?: boolean; conflict?: boolean; profile?: Profile };
 type FieldProps = {
   schema: FieldSet;
   values: Record<string, unknown>;
@@ -78,6 +79,9 @@ export default function OrientationForm() {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [updated, setUpdated] = useState(false);
+  const lastLookup = useRef("");
   const heading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false);
 
@@ -121,6 +125,9 @@ export default function OrientationForm() {
         return;
       }
       setSubmitted(true);
+      setUpdated(!!result.updated);
+      setNotice("");
+      lastLookup.current = "";
       setProfile(newProfile());
       setEmail("");
       setPhone("");
@@ -130,6 +137,30 @@ export default function OrientationForm() {
     } finally {
       setBusy(false);
       inFlight.current = false;
+    }
+  }
+
+  // When the e-mail or phone belongs to an existing record, its answers are loaded into the form.
+  async function lookup() {
+    const key = JSON.stringify([email.trim(), phone.trim()]);
+    if ((!email.trim() && !phone.trim()) || key === lastLookup.current) return;
+    lastLookup.current = key;
+    try {
+      const response = await fetch("/api/orientation-italy/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), phone: phone.trim() }),
+      });
+      if (!response.ok || key !== lastLookup.current) return;
+      const result = await response.json() as Lookup;
+      if (result.found && result.profile) {
+        setProfile({ ...newProfile(), ...result.profile });
+        setNotice("Nous avons retrouvé votre dossier : vos informations ont été préremplies. Vérifiez-les, modifiez ou complétez ce qui a changé, puis envoyez.");
+      } else {
+        setNotice("");
+      }
+    } catch {
+      lastLookup.current = "";
     }
   }
 
@@ -169,7 +200,7 @@ export default function OrientationForm() {
       <article className={styles.card}>
         {submitted ? <div className={styles.success}>
           <span aria-hidden="true">✓</span>
-          <h1 ref={heading} tabIndex={-1}>Votre demande d’orientation a bien été reçue !</h1>
+          <h1 ref={heading} tabIndex={-1}>{updated ? "Votre dossier a bien été mis à jour !" : "Votre demande d’orientation a bien été reçue !"}</h1>
           <p>L’équipe JEEXPERT va étudier votre profil et vous envoyer un rapport d’orientation personnalisé. Vous y trouverez les parcours en Italie qui correspondent à votre projet et une estimation de vos chances d’admission.</p>
         </div> : <form onSubmit={next} aria-busy={busy}>
           <div className={styles.progress}>
@@ -183,16 +214,17 @@ export default function OrientationForm() {
             <label>
               Adresse e-mail
               <input type="email" autoComplete="email" value={email} placeholder="prenom@exemple.com"
-                maxLength={254} onChange={(event) => setEmail(event.target.value)} />
+                maxLength={254} onChange={(event) => setEmail(event.target.value)} onBlur={lookup} />
             </label>
             <label>
               Numéro de téléphone
               <input type="tel" autoComplete="tel" value={phone} placeholder="+216 XX XXX XXX"
-                maxLength={40} onChange={(event) => setPhone(event.target.value)} />
+                maxLength={40} onChange={(event) => setPhone(event.target.value)} onBlur={lookup} />
               <small>Ajoutez l’indicatif pour un numéro hors Tunisie.</small>
             </label>
             <small className={styles.full}>Indiquez au moins un moyen de contact. Si vous avez déjà parlé à JEEXPERT, utilisez les mêmes coordonnées.</small>
           </div>}
+          {step === 0 && notice && <p className={styles.notice} role="status">{notice}</p>}
           {sections[step]}
 
           {error && <p className={styles.error} role="alert">{error}</p>}

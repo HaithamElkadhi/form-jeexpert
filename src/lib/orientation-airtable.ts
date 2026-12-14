@@ -3,7 +3,8 @@ import { AIRTABLE, getAirtableApiKey } from "@/lib/airtable-config";
 import { airtableFetch } from "@/lib/airtable-fetch";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import {
-  academicLabels, cityLabels, degreeLabels, languageLabels, type Profile,
+  academicLabels, cityLabels, degreeLabels, diplomaFields, experienceFields, languageLabels, profileFields, spokenFields,
+  type FieldSet, type Profile,
 } from "@/lib/orientation-profile";
 
 const F = {
@@ -81,7 +82,23 @@ export async function findOrientationProspect(contact: Contact): Promise<string 
   return match;
 }
 
-export async function saveOrientation(profile: Profile, contacts: Contact[]) {
+// Finds the prospect matching the given contacts: one id, "conflict" when they point to
+// different or duplicate records, or undefined when nothing matches.
+export async function matchOrientationProspect(contacts: Contact[]): Promise<string | "conflict" | undefined> {
+  const matches = await Promise.all(contacts.map(async (contact) => {
+    try {
+      return await findOrientationProspect(contact);
+    } catch (error) {
+      if (error instanceof AmbiguousContact) return "conflict";
+      throw error;
+    }
+  }));
+  const ids = [...new Set(matches.filter((match) => match !== undefined))];
+  if (ids.includes("conflict") || ids.length > 1) return "conflict";
+  return ids[0];
+}
+
+export async function saveOrientation(profile: Profile, contacts: Contact[], recordId?: string) {
   const academic = profile.diplomas.map((row) => {
     const scale = Number(row.maxScore) || 20;
     const grade = row.score ? `${row.score}/${scale} (GPA: ${(Number(row.score) / scale * 4).toFixed(2)})` : "-";
@@ -118,10 +135,73 @@ export async function saveOrientation(profile: Profile, contacts: Contact[]) {
   for (const contact of contacts) {
     fields[contact.channel === "email" ? F.email : F.phone] = contact.value;
   }
-  await airtable(fieldUrl(), {
-    method: "POST",
+  // An existing prospect is updated in place; otherwise a new record is created.
+  await airtable(recordId ? fieldUrl(`/${recordId}`) : fieldUrl(), {
+    method: recordId ? "PATCH" : "POST",
     body: JSON.stringify({ typecast: true, fields }),
   });
+}
+
+const text = (value: unknown) =>
+  typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "";
+const first = (value: unknown) => text(Array.isArray(value) ? value[0] : value);
+const reverse = (labels: Record<string, string>, value: string) =>
+  Object.keys(labels).find((key) => labels[key].trim() === value.trim()) || value;
+
+// Keeps only the values the form accepts, so a prefilled record can be submitted as is.
+function clean<T extends FieldSet>(schema: T, values: Record<string, unknown>) {
+  return Object.fromEntries(Object.entries(schema).map(([key, field]) => {
+    let value = text(values[key]);
+    if (value && field.options && !Object.hasOwn(field.options, value)) value = "";
+    return [key, value];
+  })) as Record<keyof T, string>;
+}
+
+function parseRows<T extends FieldSet>(schema: T, raw: unknown) {
+  try {
+    const rows = JSON.parse(text(raw) || "[]");
+    return Array.isArray(rows) ? rows.slice(0, 15).map((row) => clean(schema, row ?? {})) : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseLanguages(description: unknown, selected: unknown) {
+  const rows = text(description).split("\n").map((line) => line.match(/^(.+?):\s*(\S+)(?:\s+\((.+)\))?\s*$/))
+    .filter((match) => match !== null)
+    .map(([, language, level, certificate]) => clean(spokenFields, {
+      language: reverse(languageLabels, language), level: level === "-" ? "" : level, certificate: certificate || "None",
+    }))
+    .filter((row) => row.language);
+  if (rows.length || !Array.isArray(selected)) return rows;
+  return selected.map((language) => clean(spokenFields, { language: reverse(languageLabels, text(language)) }))
+    .filter((row) => row.language);
+}
+
+export async function loadOrientationProfile(recordId: string): Promise<Profile> {
+  const { fields: f } = await airtable(fieldUrl(`/${recordId}`)) as Prospect;
+  const programs = (Array.isArray(f[F.programLanguages]) ? f[F.programLanguages] as unknown[] : []).map(text);
+  const teachingLanguage = programs.includes("EN") && programs.includes("IT") ? "any"
+    : programs.includes("EN") ? "en" : programs.includes("IT") ? "it" : "";
+  const diplomas = parseRows(diplomaFields, f[F.diplomas]).map((row) => ({ ...row, maxScore: row.maxScore || "20" }));
+  return {
+    ...clean(profileFields, {
+      firstName: f[F.name], lastName: f[F.surname], birthday: f[F.birthday], declaredAge: f[F.declaredAge],
+      nationality: first(f[F.nationality]), countryOfResidence: first(f[F.countryOfResidence]),
+      currentStatus: first(f[F.currentStatus]), academicLevel: reverse(academicLabels, first(f[F.lastAcademicLevel])),
+      fieldOfPreviousStudies: f[F.fieldOfPreviousStudies], yearOfGraduation: f[F.yearOfGraduation],
+      currentOccupation: f[F.currentOccupation],
+      targetDegreeLevel: reverse(degreeLabels, first(f[F.entryLevel])),
+      intendedIntake: reverse(intakeLabels, first(f[F.intendedIntake])),
+      primaryField: f[F.primaryFieldOfStudy], alternativeField: f[F.alternativeField], studyGoal: f[F.studyGoal],
+      openToCareerChange: first(f[F.openToCareerChange]), otherInterests: f[F.otherInterests],
+      cityPreferenceType: reverse(cityLabels, first(f[F.cityPreferenceType])),
+      preferredCityUniversity: f[F.preferredCityUniversity], teachingLanguage,
+    }),
+    diplomas,
+    experiences: parseRows(experienceFields, f[F.experiences]),
+    languages: parseLanguages(f[F.languageRecordDescription], f[F.languages]),
+  };
 }
 
 export async function saveOrientationReview(profile: Profile, contacts: Contact[], conflict: boolean, prospectId?: string) {

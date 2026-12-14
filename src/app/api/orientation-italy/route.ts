@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { findOrientationProspect, normalizeContact, saveOrientation, saveOrientationReview, AmbiguousContact } from "@/lib/orientation-airtable";
+import { matchOrientationProspect, normalizeContact, saveOrientation, saveOrientationReview } from "@/lib/orientation-airtable";
 import { diplomaFields, experienceFields, profileFields, spokenFields, validateStep, type FieldSet, type Profile } from "@/lib/orientation-profile";
 
 function reply(data: object, status = 200) {
@@ -58,22 +58,14 @@ export async function POST(request: NextRequest) {
 
   const contacts = [email, phone].filter((contact) => contact !== undefined);
   try {
-    const matches = await Promise.all(contacts.map(async (contact) => {
-      try {
-        return await findOrientationProspect(contact);
-      } catch (error) {
-        if (error instanceof AmbiguousContact) return "ambiguous";
-        throw error;
-      }
-    }));
-    const ids = [...new Set(matches.filter((match): match is string => !!match && match !== "ambiguous"))];
-    const conflict = ids.length > 1 || matches.includes("ambiguous");
-    if (conflict || ids.length) {
-      await saveOrientationReview(profile, contacts, conflict, conflict ? undefined : ids[0]);
-    } else {
-      await saveOrientation(profile, contacts);
+    // The match is made again here: the record id never comes from the browser.
+    const match = await matchOrientationProspect(contacts);
+    if (match === "conflict") {
+      await saveOrientationReview(profile, contacts, true);
+      return reply({ submitted: true });
     }
-    return reply({ submitted: true });
+    await saveOrientation(profile, contacts, match);
+    return reply({ submitted: true, updated: !!match });
   } catch (error) {
     console.error("[orientation-italy]", error instanceof Error ? error.message : "Unexpected error");
     return reply({ error: "Le service est momentanément indisponible. Réessayez dans quelques instants." }, 503);
