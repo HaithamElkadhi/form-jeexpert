@@ -6,6 +6,7 @@ export interface FormListing {
 // Hardcoded for this iteration — add new forms here as they launch.
 export const FORMS: FormListing[] = [
   { name: "Orientation études en Italie", slug: "orientation-italy" },
+  { name: "Orientation Italie — discussion avec Nada", slug: "orientation-cool" },
   { name: "Profil étudiant — Italie", slug: "italy" },
   { name: "Dossier d'admission — Italie", slug: "admission-italy" },
   { name: "Checklist bourse régionale — Italie", slug: "bourse" },
