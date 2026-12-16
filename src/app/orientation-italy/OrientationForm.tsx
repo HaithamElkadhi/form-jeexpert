@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useRef, useState, type FormEvent } from "react";
 import {
   diplomaFields, experienceFields, identityFields, newDiploma, newExperience, newLanguage, newProfile,
-  spokenFields, statusFields, targetFields, teachingFields, validateStep, type FieldSet, type Profile,
+  spokenFields, statusFields, targetFields, validateStep, type FieldSet, type Profile,
 } from "@/lib/orientation-profile";
 import styles from "./orientation.module.css";
 
@@ -68,6 +68,56 @@ function Records<T extends Record<string, string>>({ rows, fields, create, set, 
       </fieldset>;
     })}
     {rows.length < 15 && <button className={styles.add} type="button" onClick={() => set([...rows, create()])}>+ {add}</button>}
+  </div>;
+}
+
+// The visitor picks options as chips; each selected chip opens a card to fill in for that option.
+function ChipRecords<T extends Record<string, string>>({ rows, fields, field, create, set, prompt }: {
+  rows: T[]; fields: FieldSet; field: string; create: () => T; set: (rows: T[]) => void; prompt: string;
+}) {
+  const options = fields[field].options || {};
+  const rest = Object.fromEntries(Object.entries(fields).filter(([key]) => key !== field));
+  const blank = create();
+  const filled = (row: T) => Object.entries(row).some(([key, value]) => key !== field && value && value !== blank[key]);
+
+  function toggle(option: string) {
+    const matching = rows.filter((row) => row[field] === option);
+    if (!matching.length) return set([...rows, { ...create(), [field]: option }]);
+    if (matching.some(filled) && !window.confirm(`Retirer « ${options[option]} » et les informations saisies ?`)) return;
+    set(rows.filter((row) => row[field] !== option));
+  }
+
+  return <div className={styles.records}>
+    <div className={styles.chipGroup} role="group" aria-label={prompt}>
+      <span>{prompt}</span>
+      <div className={styles.chips}>
+        {Object.entries(options).map(([id, label]) => {
+          const selected = rows.some((row) => row[field] === id);
+          return <button key={id} type="button" className={styles.chip} aria-pressed={selected} onClick={() => toggle(id)}>
+            {selected && <span aria-hidden="true">✓ </span>}{label}
+          </button>;
+        })}
+      </div>
+    </div>
+    {rows.map((row, index) => {
+      const change = (key: string, value: string) => set(rows.map((item, i) => i === index ? { ...item, [key]: value } : item));
+      const known = Object.hasOwn(options, row[field]);
+      const canBeOngoing = Object.hasOwn(row, "graduation");
+      const base = known ? rest : fields;
+      const schema = canBeOngoing && row.graduation === "ongoing"
+        ? Object.fromEntries(Object.entries(base).filter(([key]) => key !== "graduation"))
+        : base;
+      const title = known ? options[row[field]] : fields[field].label;
+      return <fieldset key={index} className={styles.record}>
+        <legend>{title}</legend>
+        <Fields schema={schema} values={row} change={change} />
+        {canBeOngoing && <label className={styles.check}>
+          <input type="checkbox" checked={row.graduation === "ongoing"} onChange={(event) => change("graduation", event.target.checked ? "ongoing" : "")} />
+          Études en cours
+        </label>}
+        <button type="button" className={styles.remove} onClick={() => set(rows.filter((_, i) => i !== index))} aria-label={`Retirer ${title}`}>Retirer</button>
+      </fieldset>;
+    })}
   </div>;
 }
 
@@ -189,13 +239,10 @@ export default function OrientationForm() {
   const sections = [
     <Fields key="identity" schema={Object.fromEntries(Object.entries(identityFields).filter(([key]) => key !== "declaredAge" || !profile.birthday))} values={profile} change={change} />,
     <Fields key="status" schema={statusFields} values={profile} change={change} />,
-    <Records key="diplomas" rows={profile.diplomas} fields={diplomaFields} create={newDiploma} set={(diplomas) => setProfile({ ...profile, diplomas })} title="Diplôme" add="Ajouter un diplôme" />,
+    <ChipRecords key="diplomas" rows={profile.diplomas} fields={diplomaFields} field="diploma" create={newDiploma} set={(diplomas) => setProfile({ ...profile, diplomas })} prompt="Sélectionnez vos diplômes, obtenus ou en cours :" />,
     <Records key="experience" rows={profile.experiences} fields={experienceFields} create={newExperience} set={(experiences) => setProfile({ ...profile, experiences })} title="Expérience" add="Ajouter une expérience" />,
     <Fields key="target" schema={targetFields} values={profile} change={change} />,
-    <div key="languages" className={styles.languageSection}>
-      <Fields schema={teachingFields} values={profile} change={change} />
-      <Records rows={profile.languages} fields={spokenFields} create={newLanguage} set={(languages) => setProfile({ ...profile, languages })} title="Langue" add="Ajouter une langue" />
-    </div>,
+    <ChipRecords key="languages" rows={profile.languages} fields={spokenFields} field="language" create={newLanguage} set={(languages) => setProfile({ ...profile, languages })} prompt="Sélectionnez les langues que vous parlez :" />,
   ];
 
   return <main className={styles.page}>

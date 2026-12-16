@@ -117,7 +117,6 @@ export async function saveOrientation(profile: Profile, contacts: Contact[], rec
     [F.lastAcademicLevel]: academicLabels[profile.academicLevel] || profile.academicLevel,
     [F.fieldOfPreviousStudies]: profile.fieldOfPreviousStudies,
     [F.yearOfGraduation]: profile.yearOfGraduation ? Number(profile.yearOfGraduation) : null,
-    [F.currentOccupation]: profile.currentOccupation,
     [F.obtainedDiplomas]: [...new Set(profile.diplomas.map((row) => row.diploma))],
     [F.academicRecordDescription]: academic, [F.diplomas]: JSON.stringify(profile.diplomas),
     [F.experiences]: JSON.stringify(profile.experiences),
@@ -190,7 +189,6 @@ export async function loadOrientationProfile(recordId: string): Promise<Profile>
       nationality: first(f[F.nationality]), countryOfResidence: first(f[F.countryOfResidence]),
       currentStatus: first(f[F.currentStatus]), academicLevel: reverse(academicLabels, first(f[F.lastAcademicLevel])),
       fieldOfPreviousStudies: f[F.fieldOfPreviousStudies], yearOfGraduation: f[F.yearOfGraduation],
-      currentOccupation: f[F.currentOccupation],
       targetDegreeLevel: reverse(degreeLabels, first(f[F.entryLevel])),
       intendedIntake: reverse(intakeLabels, first(f[F.intendedIntake])),
       primaryField: f[F.primaryFieldOfStudy], alternativeField: f[F.alternativeField], studyGoal: f[F.studyGoal],
@@ -210,7 +208,7 @@ export async function saveOrientationReview(profile: Profile, contacts: Contact[
   const url = new URL(`https://api.airtable.com/v0/${AIRTABLE.baseId}/${tasks.id}`);
   const sections = [
     ["Coordonnées", { "Date de naissance": profile.birthday, "Âge": profile.declaredAge, "Nationalité": profile.nationality, "Pays de résidence": profile.countryOfResidence }],
-    ["Situation", { "Statut": profile.currentStatus, "Niveau": profile.academicLevel, "Études précédentes": profile.fieldOfPreviousStudies, "Diplôme obtenu en": profile.yearOfGraduation, "Activité": profile.currentOccupation }],
+    ["Situation", { "Statut": profile.currentStatus, "Niveau": profile.academicLevel, "Études précédentes": profile.fieldOfPreviousStudies, "Diplôme obtenu en": profile.yearOfGraduation }],
     ["Projet", { "Niveau visé": profile.targetDegreeLevel, "Rentrée": profile.intendedIntake, "Domaine": profile.primaryField, "Autre domaine": profile.alternativeField, "Objectif": profile.studyGoal, "Réorientation": profile.openToCareerChange, "Autres intérêts": profile.otherInterests, "Type de ville": profile.cityPreferenceType, "Ville ou université": profile.preferredCityUniversity, "Langue d’enseignement": profile.teachingLanguage }],
   ] as const;
   const details = sections.map(([title, values]) => [title, ...Object.entries(values).filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`)].join("\n"));

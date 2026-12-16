@@ -46,7 +46,6 @@ export const statusFields = {
   academicLevel: { label: "Votre niveau d’études actuel", required: true, options: { ...academicLabels, "Bac (en cours)": "Bac en cours" } },
   fieldOfPreviousStudies: { label: "Domaine de vos études précédentes", placeholder: "Ex. Informatique de gestion" },
   yearOfGraduation: { label: "Année d’obtention de votre dernier diplôme", type: "number", min: 1900, max: 2100 },
-  currentOccupation: { label: "Activité actuelle", placeholder: "Ex. Développeur web" },
 } satisfies Record<string, Field>;
 export const targetFields = {
   targetDegreeLevel: { label: "Quel niveau visez-vous ?", required: true, options: { bachelor: "Licence / Bachelor", master: "Master", phd: "Doctorat", researcher: "Recherche", "formation-prof": "Formation professionnelle" } },
@@ -58,8 +57,6 @@ export const targetFields = {
   otherInterests: { label: "Autres centres d’intérêt" },
   cityPreferenceType: { label: "Dans quel type de ville aimeriez-vous étudier ?", options: { large_international: "Grande ville internationale", student_city: "Ville étudiante", affordable_south: "Ville abordable dans le sud", no_preference: "Sans préférence" } },
   preferredCityUniversity: { label: "Ville ou université souhaitée" },
-} satisfies Record<string, Field>;
-export const teachingFields = {
   teachingLanguage: { label: "Langue d’enseignement souhaitée", options: { en: "Anglais", it: "Italien", any: "Anglais ou italien" } },
 } satisfies Record<string, Field>;
 export const diplomaFields = {
@@ -86,7 +83,7 @@ export const spokenFields = {
 } satisfies Record<string, Field>;
 
 export type FieldSet = Record<string, Field>;
-export const profileFields = { ...identityFields, ...statusFields, ...targetFields, ...teachingFields };
+export const profileFields = { ...identityFields, ...statusFields, ...targetFields };
 export function blank<T extends FieldSet>(fields: T): Record<keyof T, string> {
   return Object.fromEntries(Object.keys(fields).map((key) => [key, ""])) as Record<keyof T, string>;
 }
@@ -128,7 +125,7 @@ export function validateStep(step: number, profile: Profile): string | undefined
     case 1:
       return validateFields(statusFields, profile);
     case 2:
-      if (!profile.diplomas.length) return "Ajoutez au moins un diplôme ou une formation en cours.";
+      if (!profile.diplomas.length) return "Sélectionnez au moins un diplôme, obtenu ou en cours.";
       for (const row of profile.diplomas) {
         const error = validateFields(diplomaFields, row);
         if (error) return error;
@@ -143,7 +140,7 @@ export function validateStep(step: number, profile: Profile): string | undefined
     case 4:
       return validateFields(targetFields, profile);
     case 5:
-      if (!profile.languages.length) return "Ajoutez au moins une langue.";
+      if (!profile.languages.length) return "Sélectionnez au moins une langue.";
       return profile.languages.map((row) => validateFields(spokenFields, row)).find(Boolean);
   }
 }

@@ -102,3 +102,9 @@
 .contact button { flex: none; color: #075f85; font-size: 14px; font-weight: 650; }
 .contact button:not(:disabled):hover { text-decoration: underline; }
 .noticeTop { margin: 0 0 16px; }
+
+.chipGroup { display: grid; gap: 10px; font-size: 14px; font-weight: 650; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 40px; padding: 8px 14px; border: 1px solid #b1c6d9; border-radius: 999px; background: #fff; color: #06284a; font-size: 14px; font-weight: 600; }
+.chip:not(:disabled, [aria-pressed="true"]):hover { border-color: #1785ad; background: #f2f8fc; }
+.chip[aria-pressed="true"] { background: #06284a; border-color: #06284a; color: #fff; }
