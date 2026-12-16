@@ -81,7 +81,8 @@ export default function OrientationForm() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [updated, setUpdated] = useState(false);
-  const lastLookup = useRef("");
+  // The visitor first gives an e-mail or phone; the form opens once their dossier has been looked up.
+  const [started, setStarted] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false);
 
@@ -92,10 +93,6 @@ export default function OrientationForm() {
   async function next(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current) return;
-    if (step === 0 && !email.trim() && !phone.trim()) {
-      setError("Indiquez votre e-mail ou votre numéro de téléphone.");
-      return;
-    }
     const problem = validateStep(step, profile);
     if (problem) {
       setError(problem);
@@ -127,7 +124,8 @@ export default function OrientationForm() {
       setSubmitted(true);
       setUpdated(!!result.updated);
       setNotice("");
-      lastLookup.current = "";
+      setStarted(false);
+      setStep(0);
       setProfile(newProfile());
       setEmail("");
       setPhone("");
@@ -140,28 +138,48 @@ export default function OrientationForm() {
     }
   }
 
-  // When the e-mail or phone belongs to an existing record, its answers are loaded into the form.
-  async function lookup() {
-    const key = JSON.stringify([email.trim(), phone.trim()]);
-    if ((!email.trim() && !phone.trim()) || key === lastLookup.current) return;
-    lastLookup.current = key;
+  // Looks up the dossier for this e-mail or phone, prefills the form when one exists, then opens it.
+  async function start(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inFlight.current) return;
+    if (!email.trim() && !phone.trim()) {
+      setError("Indiquez votre e-mail ou votre numéro de téléphone.");
+      return;
+    }
+    setError("");
+    inFlight.current = true;
+    setBusy(true);
+    let found: Profile | undefined;
+    let message = "";
     try {
       const response = await fetch("/api/orientation-italy/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), phone: phone.trim() }),
       });
-      if (!response.ok || key !== lastLookup.current) return;
       const result = await response.json() as Lookup;
-      if (result.found && result.profile) {
-        setProfile({ ...newProfile(), ...result.profile });
-        setNotice("Nous avons retrouvé votre dossier : vos informations ont été préremplies. Vérifiez-les, modifiez ou complétez ce qui a changé, puis envoyez.");
-      } else {
-        setNotice("");
-      }
+      if (response.ok && result.found && result.profile) found = result.profile;
+      else if (response.ok && result.conflict) message = "Ces coordonnées correspondent à plusieurs dossiers : remplissez le formulaire, notre équipe fera le rapprochement.";
     } catch {
-      lastLookup.current = "";
+      // The lookup is a convenience: if it fails, the visitor simply fills in an empty form.
+    } finally {
+      setBusy(false);
+      inFlight.current = false;
     }
+    setProfile(found ? { ...newProfile(), ...found } : newProfile());
+    setNotice(found
+      ? "Nous avons retrouvé votre dossier : vos informations ont été préremplies. Vérifiez-les, modifiez ou complétez ce qui a changé, puis envoyez."
+      : message);
+    setStep(0);
+    setStarted(true);
+    focusHeading();
+  }
+
+  function editContact() {
+    setStarted(false);
+    setNotice("");
+    setError("");
+    focusHeading();
   }
 
   function change(key: string, value: string) {
@@ -189,7 +207,7 @@ export default function OrientationForm() {
           <div className={styles.sidebarTitle}>Orientation <br />Études en Italie</div>
           <p>Recevez un rapport personnalisé pour cibler les formations qui correspondent à votre profil.</p>
         </div>
-        {!submitted && <nav aria-label="Étapes du formulaire" className={styles.stepNav}>
+        {!submitted && started && <nav aria-label="Étapes du formulaire" className={styles.stepNav}>
           {steps.map(([name], index) => <button key={name} type="button" disabled={index >= step || busy} aria-current={index === step ? "step" : undefined}
             onClick={() => { setStep(index); setError(""); focusHeading(); }}>
             <span>{index < step ? "✓" : index + 1}</span>{name}
@@ -202,7 +220,30 @@ export default function OrientationForm() {
           <span aria-hidden="true">✓</span>
           <h1 ref={heading} tabIndex={-1}>{updated ? "Votre dossier a bien été mis à jour !" : "Votre demande d’orientation a bien été reçue !"}</h1>
           <p>L’équipe JEEXPERT va étudier votre profil et vous envoyer un rapport d’orientation personnalisé. Vous y trouverez les parcours en Italie qui correspondent à votre projet et une estimation de vos chances d’admission.</p>
-        </div> : <form onSubmit={next} aria-busy={busy}>
+        </div> : !started ? <form onSubmit={start} aria-busy={busy}>
+          <h1 ref={heading} tabIndex={-1}>Commençons par vos coordonnées</h1>
+          <p className={styles.intro}>Si vous avez déjà un dossier chez JEEXPERT, nous le retrouverons et préremplirons le formulaire pour vous.</p>
+          <div className={styles.fields}>
+            <label>
+              Adresse e-mail
+              <input type="email" autoComplete="email" value={email} placeholder="prenom@exemple.com"
+                maxLength={254} onChange={(event) => setEmail(event.target.value)} />
+            </label>
+            <label>
+              Numéro de téléphone
+              <input type="tel" autoComplete="tel" value={phone} placeholder="+216 XX XXX XXX"
+                maxLength={40} onChange={(event) => setPhone(event.target.value)} />
+              <small>Ajoutez l’indicatif pour un numéro hors Tunisie.</small>
+            </label>
+            <small className={styles.full}>Indiquez au moins un moyen de contact. Si vous avez déjà parlé à JEEXPERT, utilisez les mêmes coordonnées.</small>
+          </div>
+          {error && <p className={styles.error} role="alert">{error}</p>}
+          <div className={styles.footer}>
+            <button type="submit" className={styles.primary} disabled={busy}>
+              {busy ? "Recherche de votre dossier…" : "Continuer"}
+            </button>
+          </div>
+        </form> : <form onSubmit={next} aria-busy={busy}>
           <div className={styles.progress}>
             <span>Étape {step + 1} sur {steps.length}</span>
             <progress aria-label="Progression du formulaire" max={steps.length} value={step + 1} />
@@ -210,21 +251,11 @@ export default function OrientationForm() {
           <h1 ref={heading} tabIndex={-1}>{steps[step][1]}</h1>
           <p className={styles.intro}>{steps[step][2]}</p>
 
-          {step === 0 && <div className={styles.fields}>
-            <label>
-              Adresse e-mail
-              <input type="email" autoComplete="email" value={email} placeholder="prenom@exemple.com"
-                maxLength={254} onChange={(event) => setEmail(event.target.value)} onBlur={lookup} />
-            </label>
-            <label>
-              Numéro de téléphone
-              <input type="tel" autoComplete="tel" value={phone} placeholder="+216 XX XXX XXX"
-                maxLength={40} onChange={(event) => setPhone(event.target.value)} onBlur={lookup} />
-              <small>Ajoutez l’indicatif pour un numéro hors Tunisie.</small>
-            </label>
-            <small className={styles.full}>Indiquez au moins un moyen de contact. Si vous avez déjà parlé à JEEXPERT, utilisez les mêmes coordonnées.</small>
+          {step === 0 && <div className={styles.contact}>
+            <span>{[email.trim(), phone.trim()].filter(Boolean).join(" · ")}</span>
+            <button type="button" onClick={editContact} disabled={busy}>Modifier</button>
           </div>}
-          {step === 0 && notice && <p className={styles.notice} role="status">{notice}</p>}
+          {step === 0 && notice && <p className={`${styles.notice} ${styles.noticeTop}`} role="status">{notice}</p>}
           {sections[step]}
 
           {error && <p className={styles.error} role="alert">{error}</p>}

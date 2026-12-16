@@ -97,3 +97,8 @@
 @media (max-width: 440px) {
   .fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
+
+.contact { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 12px; border: 1px solid #dce7f1; border-radius: 9px; font-size: 14px; color: #375873; overflow-wrap: anywhere; }
+.contact button { flex: none; color: #075f85; font-size: 14px; font-weight: 650; }
+.contact button:not(:disabled):hover { text-decoration: underline; }
+.noticeTop { margin: 0 0 16px; }
