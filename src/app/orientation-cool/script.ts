@@ -1,8 +1,13 @@
 // Nada's conversation: each question knows how to ask, what kind of answer it takes,
 // how that answer fills the orientation profile and how Nada reacts to it.
+import { parsePhoneNumberFromString } from "libphonenumber-js";
 import {
   diplomaFields, identityFields, newDiploma, newLanguage, spokenFields, statusFields, targetFields, type Profile,
 } from "@/lib/orientation-profile";
+
+export function validPhone(value: string) {
+  return !!parsePhoneNumberFromString(value.trim().replace(/^00/, "+"), { defaultCountry: "TN", extract: false })?.isValid();
+}
 
 export type Option = { value: string; label: string; emoji?: string; flag?: string };
 export type Ctx = { contact: string; expWanted: number; found: boolean; looked: boolean };
@@ -90,8 +95,15 @@ export function script(p: Profile, c: Ctx): Question[] {
       ask: () => ({ text: "Pour t’envoyer ton rapport d’orientation, quel est ton e-mail ou ton numéro WhatsApp ? 📲" }),
       input: {
         kind: "text", placeholder: "E-mail ou numéro (+216…)", type: "email",
-        validate: (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || /^\+?[\d\s().-]{8,20}$/.test(v) ? undefined
-          : "Hmm, ça ne ressemble ni à un e-mail ni à un numéro. Tu peux vérifier ?",
+        validate: (v) => {
+          if (v.includes("@")) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? undefined
+            : "Hmm, cet e-mail ne semble pas complet. Tu peux vérifier ?";
+          // Same rule as the server: a number without its country code is read as Tunisian.
+          if (validPhone(v)) return undefined;
+          return /^\+?[\d\s().-]+$/.test(v)
+            ? "Ce numéro ne semble pas valide 🤔 Ajoute l’indicatif du pays si tu n’es pas en Tunisie (ex. +33 6 12 34 56 78)."
+            : "Hmm, ça ne ressemble ni à un e-mail ni à un numéro. Tu peux vérifier ?";
+        },
       },
       apply: (v, _, c) => { c.contact = text(v); },
       filled: () => true,

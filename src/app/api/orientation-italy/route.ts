@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
   const email = normalizeContact("email", input.email);
   const phone = normalizeContact("sms", input.phone);
   if ((!email && !phone) || (input.email && !email) || (input.phone && !phone)) {
-    return reply({ error: "Vérifiez votre e-mail et votre numéro de téléphone. Au moins un contact est nécessaire.", step: 0 }, 400);
+    return reply({ error: "Vérifiez votre e-mail et votre numéro de téléphone. Au moins un contact est nécessaire.", step: 0, field: "contact" }, 400);
   }
   if (profile.birthday && (!/^\d{4}-\d{2}-\d{2}$/.test(profile.birthday) ||
       !Number.isFinite(Date.parse(profile.birthday)) || Date.parse(profile.birthday) > Date.now())) {

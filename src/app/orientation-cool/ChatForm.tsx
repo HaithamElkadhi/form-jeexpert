@@ -9,7 +9,7 @@ import styles from "./chat.module.css";
 type Message = { id: string; from: "bot" | "user"; text?: string; card?: "recap" | "done"; qid?: string; time: string };
 type Phase = "chat" | "busy" | "recap" | "sending" | "done";
 type Lookup = { found?: boolean; profile?: Profile };
-type Result = { error?: string; step?: number; updated?: boolean };
+type Result = { error?: string; step?: number; field?: string; updated?: boolean };
 
 let counter = 0;
 const uid = () => `${Date.now().toString(36)}-${counter++}`;
@@ -149,6 +149,15 @@ export default function ChatForm() {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const result = await response.json() as Result;
+      if (!response.ok && result.field === "contact") {
+        // Ask for the contact again straight away instead of sending the student to the recap.
+        say("Oups 😕 Je n’arrive pas à valider ton contact.");
+        setAnswered((current) => current.filter((item) => item !== "contact"));
+        asked.current = "";
+        setAskedId("");
+        setPhase("chat");
+        return;
+      }
       if (!response.ok) {
         say(`Oups 😕 ${result.error || "Une erreur est survenue."}`, "Touche la ligne concernée dans le récap pour corriger, puis renvoie.");
         setPhase("recap");
