@@ -79,7 +79,7 @@ export const experienceFields = {
 export const spokenFields = {
   language: { label: "Langue", required: true, options: { English: "Anglais", French: "Français", Italian: "Italien", Spanish: "Espagnol", German: "Allemand", Arabic: "Arabe", Other: "Autre" } },
   level: { label: "Niveau", options: { ...choices(["Aucun", "A1", "A2", "B1", "B2", "C1", "C2"]), Native: "Langue maternelle" } },
-  certificate: { label: "Certificat", options: { ...choices(["IELTS", "TOEFL", "TOEIC", "Cambridge", "Duolingo", "DELF", "DALF"]), None: "Aucun" } },
+  certificate: { label: "Certificat", options: { ...choices(["IELTS", "TOEFL", "TOEIC", "Cambridge", "Duolingo", "EF SET", "DELF", "DALF", "TCF", "TEF", "CILS", "CELI", "PLIDA", "Cert.it", "DELE", "SIELE", "Goethe", "TestDaF", "telc", "Autre certificat"]), None: "Aucun" } },
 } satisfies Record<string, Field>;
 
 export type FieldSet = Record<string, Field>;

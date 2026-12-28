@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { matchOrientationProspect, normalizeContact, saveOrientation, saveOrientationReview } from "@/lib/orientation-airtable";
+import { isRecordId, loadOrientationLink, matchOrientationProspect, normalizeContact, saveOrientation, saveOrientationReview } from "@/lib/orientation-airtable";
 import { diplomaFields, experienceFields, profileFields, spokenFields, validateStep, type FieldSet, type Profile } from "@/lib/orientation-profile";
 
 function reply(data: object, status = 200) {
@@ -44,7 +44,10 @@ export async function POST(request: NextRequest) {
   }
   const email = normalizeContact("email", input.email);
   const phone = normalizeContact("sms", input.phone);
-  if ((!email && !phone) || (input.email && !email) || (input.phone && !phone)) {
+  // Personal link (/orientation-italy/<id>): the dossier is known, a contact is optional.
+  const linkId = input.id === undefined ? undefined : isRecordId(input.id) ? input.id : null;
+  if (linkId === null) return reply({ error: "Ce lien n’est pas valide. Rouvrez le lien reçu de JEEXPERT." }, 400);
+  if ((!linkId && !email && !phone) || (input.email && !email) || (input.phone && !phone)) {
     return reply({ error: "Vérifiez votre e-mail et votre numéro de téléphone. Au moins un contact est nécessaire.", step: 0, field: "contact" }, 400);
   }
   if (profile.birthday && (!/^\d{4}-\d{2}-\d{2}$/.test(profile.birthday) ||
@@ -58,7 +61,14 @@ export async function POST(request: NextRequest) {
 
   const contacts = [email, phone].filter((contact) => contact !== undefined);
   try {
-    // The match is made again here: the record id never comes from the browser.
+    if (linkId) {
+      const dossier = await loadOrientationLink(linkId);
+      if (!dossier) return reply({ error: "Ce lien n’est plus valide. Contactez JEEXPERT pour en recevoir un nouveau." }, 404);
+      // Only a missing e-mail is added: a link never changes the contacts of the dossier.
+      await saveOrientation(profile, dossier.needsEmail && email ? [email] : [], linkId);
+      return reply({ submitted: true, updated: true });
+    }
+    // Without a link, the match is made again here: the record id never comes from the browser.
     const match = await matchOrientationProspect(contacts);
     if (match === "conflict") {
       await saveOrientationReview(profile, contacts, true);

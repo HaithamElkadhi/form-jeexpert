@@ -121,18 +121,21 @@ function ChipRecords<T extends Record<string, string>>({ rows, fields, field, cr
   </div>;
 }
 
-export default function OrientationForm() {
+type PersonalLink = { id: string; profile: Profile; needsEmail: boolean };
+
+/** `link`: the page was opened with a student’s personal link, so the dossier is already known. */
+export default function OrientationForm({ link }: { link?: PersonalLink }) {
   const [submitted, setSubmitted] = useState(false);
-  const [profile, setProfile] = useState<Profile>(newProfile);
+  const [profile, setProfile] = useState<Profile>(() => link ? { ...newProfile(), ...link.profile } : newProfile());
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(link ? "Voici ce que nous savons déjà de votre profil. Vérifiez, complétez ce qui manque, puis envoyez." : "");
   const [updated, setUpdated] = useState(false);
   // The visitor first gives an e-mail or phone; the form opens once their dossier has been looked up.
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(!!link);
   const heading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false);
 
@@ -160,7 +163,7 @@ export default function OrientationForm() {
       const response = await fetch("/api/orientation-italy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), phone: phone.trim(), profile }),
+        body: JSON.stringify(link ? { id: link.id, email: email.trim(), profile } : { email: email.trim(), phone: phone.trim(), profile }),
       });
       const result = await response.json() as Result;
       if (!response.ok) {
@@ -298,11 +301,19 @@ export default function OrientationForm() {
           <h1 ref={heading} tabIndex={-1}>{steps[step][1]}</h1>
           <p className={styles.intro}>{steps[step][2]}</p>
 
-          {step === 0 && <div className={styles.contact}>
+          {step === 0 && !link && <div className={styles.contact}>
             <span>{[email.trim(), phone.trim()].filter(Boolean).join(" · ")}</span>
             <button type="button" onClick={editContact} disabled={busy}>Modifier</button>
           </div>}
           {step === 0 && notice && <p className={`${styles.notice} ${styles.noticeTop}`} role="status">{notice}</p>}
+          {step === 0 && link?.needsEmail && <div className={styles.fields}>
+            <label className={styles.full}>
+              Adresse e-mail
+              <small>Pour recevoir votre rapport d’orientation.</small>
+              <input type="email" autoComplete="email" value={email} placeholder="prenom@exemple.com"
+                maxLength={254} onChange={(event) => setEmail(event.target.value)} />
+            </label>
+          </div>}
           {sections[step]}
 
           {error && <p className={styles.error} role="alert">{error}</p>}

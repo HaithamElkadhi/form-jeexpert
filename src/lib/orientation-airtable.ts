@@ -3,7 +3,7 @@ import { AIRTABLE, getAirtableApiKey } from "@/lib/airtable-config";
 import { airtableFetch } from "@/lib/airtable-fetch";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import {
-  academicLabels, cityLabels, degreeLabels, diplomaFields, experienceFields, languageLabels, profileFields, spokenFields,
+  academicLabels, cityLabels, degreeLabels, diplomaFields, experienceFields, languageLabels, newDiploma, profileFields, spokenFields,
   type FieldSet, type Profile,
 } from "@/lib/orientation-profile";
 
@@ -24,6 +24,9 @@ const table = `https://api.airtable.com/v0/${AIRTABLE.baseId}/${AIRTABLE.tables.
 export type Contact = { channel: "email" | "sms"; value: string };
 type Prospect = { id: string; fields: Record<string, unknown> };
 export class AmbiguousContact extends Error {}
+class RecordNotFound extends Error {}
+
+export const isRecordId = (value: unknown): value is string => typeof value === "string" && /^rec[A-Za-z0-9]{14}$/.test(value);
 
 export function normalizeContact(channel: unknown, input: unknown): Contact | undefined {
   if (typeof input !== "string" || input.length > 254) return;
@@ -43,6 +46,8 @@ async function airtable(url: URL, init?: RequestInit) {
     cache: "no-store",
     headers: { Authorization: `Bearer ${getAirtableApiKey()}`, "Content-Type": "application/json" },
   }, init?.method === "POST" ? 1 : undefined);
+  // Airtable answers 403 as well for a record that does not exist in this table.
+  if ((res.status === 404 || res.status === 403) && /\/rec[A-Za-z0-9]{14}$/.test(url.pathname)) throw new RecordNotFound(`Orientation record not found (${res.status})`);
   if (!res.ok) throw new Error(`Orientation Airtable request failed (${res.status})`);
   return res.json();
 }
@@ -98,6 +103,15 @@ export async function matchOrientationProspect(contacts: Contact[]): Promise<str
   return ids[0];
 }
 
+// Airtable fields written by each optional answer.
+const answerFields = {
+  birthday: [F.birthday], declaredAge: [F.declaredAge], countryOfResidence: [F.countryOfResidence],
+  fieldOfPreviousStudies: [F.fieldOfPreviousStudies], yearOfGraduation: [F.yearOfGraduation], intendedIntake: [F.intendedIntake],
+  alternativeField: [F.alternativeField], studyGoal: [F.studyGoal], openToCareerChange: [F.openToCareerChange],
+  otherInterests: [F.otherInterests], cityPreferenceType: [F.cityPreferenceType], preferredCityUniversity: [F.preferredCityUniversity],
+  teachingLanguage: [F.programLanguages],
+} satisfies Partial<Record<keyof Profile, string[]>>;
+
 export async function saveOrientation(profile: Profile, contacts: Contact[], recordId?: string) {
   const academic = profile.diplomas.map((row) => {
     const scale = Number(row.maxScore) || 20;
@@ -131,6 +145,16 @@ export async function saveOrientation(profile: Profile, contacts: Contact[], rec
     [F.languages]: [...new Set(profile.languages.map(({ language }) => languageLabels[language] || language))],
     [F.languageRecordDescription]: languages,
   };
+  if (recordId) {
+    // An answer the form could not show (not one of its choices) and that is still empty
+    // was not given by the student: what the team saved stays.
+    const before = await loadOrientationProfile(recordId);
+    for (const [key, ids] of Object.entries(answerFields)) {
+      const answer = key as keyof typeof answerFields;
+      if (!profile[answer] && !before[answer]) for (const id of ids) delete fields[id];
+    }
+    if (!profile.experiences.length && !before.experiences.length) delete fields[F.experiences];
+  }
   for (const contact of contacts) {
     fields[contact.channel === "email" ? F.email : F.phone] = contact.value;
   }
@@ -178,11 +202,29 @@ function parseLanguages(description: unknown, selected: unknown) {
 }
 
 export async function loadOrientationProfile(recordId: string): Promise<Profile> {
-  const { fields: f } = await airtable(fieldUrl(`/${recordId}`)) as Prospect;
+  return profileFromRecord(await airtable(fieldUrl(`/${recordId}`)) as Prospect);
+}
+
+/** The dossier behind a personal link; undefined when the record does not exist. Contacts are not returned, only whether an e-mail is missing. */
+export async function loadOrientationLink(recordId: string): Promise<{ profile: Profile; needsEmail: boolean } | undefined> {
+  try {
+    const record = await airtable(fieldUrl(`/${recordId}`)) as Prospect;
+    return { profile: profileFromRecord(record), needsEmail: !text(record.fields[F.email]) };
+  } catch (error) {
+    if (error instanceof RecordNotFound) return undefined;
+    throw error;
+  }
+}
+
+function profileFromRecord({ fields: f }: Prospect): Profile {
   const programs = (Array.isArray(f[F.programLanguages]) ? f[F.programLanguages] as unknown[] : []).map(text);
   const teachingLanguage = programs.includes("EN") && programs.includes("IT") ? "any"
     : programs.includes("EN") ? "en" : programs.includes("IT") ? "it" : "";
   const diplomas = parseRows(diplomaFields, f[F.diplomas]).map((row) => ({ ...row, maxScore: row.maxScore || "20" }));
+  // Diplomas only ticked on the record (a lead coming from the CRM) get a card to fill in.
+  for (const diploma of (Array.isArray(f[F.obtainedDiplomas]) ? f[F.obtainedDiplomas] as unknown[] : []).map(text)) {
+    if (Object.hasOwn(diplomaFields.diploma.options, diploma) && !diplomas.some((row) => row.diploma === diploma)) diplomas.push({ ...newDiploma(), diploma });
+  }
   return {
     ...clean(profileFields, {
       firstName: f[F.name], lastName: f[F.surname], birthday: f[F.birthday], declaredAge: f[F.declaredAge],
