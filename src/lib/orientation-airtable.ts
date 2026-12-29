@@ -227,7 +227,8 @@ function profileFromRecord({ fields: f }: Prospect): Profile {
   }
   return {
     ...clean(profileFields, {
-      firstName: f[F.name], lastName: f[F.surname], birthday: f[F.birthday], declaredAge: f[F.declaredAge],
+      // The dashboard uses the phone as a name until it is known: the student types the real one.
+      firstName: /\p{L}/u.test(text(f[F.name])) ? f[F.name] : "", lastName: f[F.surname], birthday: f[F.birthday], declaredAge: f[F.declaredAge],
       nationality: first(f[F.nationality]), countryOfResidence: first(f[F.countryOfResidence]),
       currentStatus: first(f[F.currentStatus]), academicLevel: reverse(academicLabels, first(f[F.lastAcademicLevel])),
       fieldOfPreviousStudies: f[F.fieldOfPreviousStudies], yearOfGraduation: f[F.yearOfGraduation],
